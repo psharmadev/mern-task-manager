@@ -6,13 +6,15 @@ const {
     getTaskById,
     updateTask,
     updateTaskStatus,
-    deleteTask
+    deleteTask,
+    getTaskStats
 } = require("../controllers/taskController");
 
 const router = express.Router();
 
 router.post("/", createTask);
 router.get("/", getTasks);
+router.get("/stats", getTaskStats);
 router.get("/:id", getTaskById);
 router.put("/:id", updateTask);
 router.patch("/:id/status", updateTaskStatus);

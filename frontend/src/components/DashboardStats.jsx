@@ -1,21 +1,11 @@
-function DashboardStats({ tasks }) {
-    const total = tasks.length;
-
-    const pending = tasks.filter(
-        task => task.status === "Pending"
-    ).length;
-
-    const inProgress = tasks.filter(
-        task => task.status === "In Progress"
-    ).length;
-
-    const completed = tasks.filter(
-        task => task.status === "Completed"
-    ).length;
-
-    const completionRate = total > 0
-        ? Math.round((completed / total) * 100)
-        : 0;
+function DashboardStats({ stats: taskStats }) {
+    const {
+        total,
+        pending,
+        inProgress,
+        completed,
+        completionPercentage: completionRate
+    } = taskStats;
 
     const stats = [
         {

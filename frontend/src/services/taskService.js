@@ -1,7 +1,18 @@
 import api from "./axiosInstance";
 
-export const getTasks = async () => {
-    const response = await api.get("/tasks");
+export const getTasks = async (params = {}, signal) => {
+    const response = await api.get("/tasks", {
+        params,
+        signal
+    });
+
+    return response.data;
+};
+
+export const getTaskStats = async (signal) => {
+    const response = await api.get("/tasks/stats", {
+        signal
+    });
 
     return response.data;
 };

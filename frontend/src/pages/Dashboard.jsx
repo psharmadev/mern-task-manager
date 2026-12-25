@@ -1,85 +1,196 @@
 import { useState, useEffect } from "react";
+
 import TaskList from "../components/TaskList";
 import TaskForm from "../components/TaskForm";
 import DashboardStats from "../components/DashboardStats";
 import TaskFilters from "../components/TaskFilters";
+
 import {
     getTasks,
+    getTaskStats,
     createTask,
     updateTaskStatus,
     deleteTask,
     updateTask
 } from "../services/taskService";
 
+const PAGE_SIZE = 2;
+
 function Dashboard() {
+
+    // Task state
+
     const [tasks, setTasks] = useState([]);
+    const [stats, setStats] = useState(null);
+
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [statsError, setStatsError] = useState("");
+
+    // Form state
+
     const [editingTask, setEditingTask] = useState(null);
+    const [showForm, setShowForm] = useState(false);
+
+    // Filter state
+
     const [search, setSearch] = useState("");
     const [statusFilter, setStatusFilter] = useState("All");
     const [priorityFilter, setPriorityFilter] = useState("All");
-    const [showForm, setShowForm] = useState(false);
+
+    // Pagination state
+
+    const [page, setPage] = useState(1);
+
+    const [pagination, setPagination] = useState({
+        total: 0,
+        totalPages: 0,
+        hasNextPage: false,
+        hasPreviousPage: false
+    });
+
+    // Refresh trigger
+
+    const [refreshVersion, setRefreshVersion] = useState(0);
+
+    const refreshData = () => {
+        prepareTaskLoad();
+        setStatsError("");
+
+        setRefreshVersion(previous => previous + 1);
+    };
+
+    const prepareTaskLoad = () => {
+        setLoading(true);
+        setError("");
+    };
+
+    // Fetch paginated tasks
 
     useEffect(() => {
+        const controller = new AbortController();
+
         const fetchTasks = async () => {
             try {
-                const response = await getTasks();
+                const params = {
+                    page,
+                    limit: PAGE_SIZE,
+                    search: search.trim(),
+                    status: statusFilter === "All"
+                        ? ""
+                        : statusFilter,
+
+                    priority: priorityFilter === "All"
+                        ? ""
+                        : priorityFilter
+                };
+
+                const response = await getTasks(
+                    params,
+                    controller.signal
+                );
+
+                if (controller.signal.aborted) return;
+
+                // Handle deletion of the last task on a page
+
+                const lastPage = Math.max(
+                    1,
+                    response.pagination.totalPages
+                );
+
+                if (page > lastPage) {
+                    setPage(lastPage);
+                    return;
+                }
 
                 setTasks(response.data);
+                setPagination(response.pagination);
+                setLoading(false);
 
             } catch (err) {
-                console.error(
-                    "Failed to load tasks:",
-                    err.response?.status,
-                    err.message
-                );
+                if (controller.signal.aborted) return;
+
+                console.error(err.message);
                 setError("Failed to load tasks");
-            } finally {
                 setLoading(false);
             }
         };
 
-        fetchTasks();
-    }, []);
+        const timeoutId = setTimeout(fetchTasks, 300);
+
+        return () => {
+            clearTimeout(timeoutId);
+            controller.abort();
+        };
+
+    }, [
+        page,
+        search,
+        statusFilter,
+        priorityFilter,
+        refreshVersion
+    ]);
+
+    // Fetch independent dashboard statistics
+
+    useEffect(() => {
+        const controller = new AbortController();
+
+        const fetchStats = async () => {
+            try {
+                const response = await getTaskStats(
+                    controller.signal
+                );
+
+                if (controller.signal.aborted) return;
+
+                setStats(response.data);
+
+            } catch (err) {
+                if (controller.signal.aborted) return;
+
+                console.error(err.message);
+                setStatsError("Failed to load statistics");
+            }
+        };
+
+        fetchStats();
+
+        return () => controller.abort();
+
+    }, [refreshVersion]);
+
+    // Create task
 
     const handleCreateTask = async (formData) => {
-        const response = await createTask({
+        await createTask({
             ...formData,
             dueDate: formData.dueDate || null
         });
 
-        setTasks((previousTasks) => [
-            response.data,
-            ...previousTasks
-        ]);
-
         setShowForm(false);
+        setPage(1);
+        refreshData();
     };
+
+    // Update task status
 
     const handleStatusChange = async (id, status) => {
         try {
-            const response = await updateTaskStatus(id, status);
+            await updateTaskStatus(id, status);
+            refreshData();
 
-            setTasks(previousTasks =>
-                previousTasks.map(task =>
-                    task._id === id
-                        ? response.data
-                        : task
-                )
-            );
-
-        } catch (error) {
-            console.error(
-                "Failed to update task status:",
-                error.response?.status,
-                error.message
-            );
+        } catch (err) {
+            console.error(err.message);
             alert("Failed to update task status");
         }
     };
 
+    // Delete task
+
     const handleDeleteTask = async (id) => {
+
         const confirmed = window.confirm(
             "Are you sure you want to delete this task?"
         );
@@ -88,22 +199,15 @@ function Dashboard() {
 
         try {
             await deleteTask(id);
+            refreshData();
 
-            setTasks(previousTasks =>
-                previousTasks.filter(
-                    task => task._id !== id
-                )
-            );
-
-        } catch (error) {
-            console.error(
-                "Failed to delete task:",
-                error.response?.status,
-                error.message
-            );
+        } catch (err) {
+            console.error(err.message);
             alert("Failed to delete task");
         }
     };
+
+    // Edit task
 
     const handleEditTask = (task) => {
         setEditingTask(task);
@@ -115,63 +219,20 @@ function Dashboard() {
         });
     };
 
+    const handleUpdateTask = async (formData) => {
+        await updateTask(editingTask._id, {
+            ...formData,
+            dueDate: formData.dueDate || null
+        });
+
+        setEditingTask(null);
+        setShowForm(false);
+        refreshData();
+    };
+
     const handleCancelEdit = () => {
         setEditingTask(null);
         setShowForm(false);
-    };
-
-    const handleUpdateTask = async (formData) => {
-        const response = await updateTask(
-            editingTask._id,
-            {
-                ...formData,
-                dueDate: formData.dueDate || null
-            }
-        );
-
-        setTasks(previousTasks =>
-            previousTasks.map(task =>
-                task._id === editingTask._id
-                    ? response.data
-                    : task
-            )
-        );
-
-        setEditingTask(null);
-        setShowForm(false);
-
-    };
-
-    const filteredTasks = tasks.filter(task => {
-        const searchText = search.trim().toLowerCase();
-
-        const matchesSearch = [
-            task.title,
-            task.description,
-            task.assignedTo
-        ].some(value =>
-            (value ?? "").toLowerCase().includes(searchText)
-        );
-
-        const matchesStatus =
-            statusFilter === "All" ||
-            task.status === statusFilter;
-
-        const matchesPriority =
-            priorityFilter === "All" ||
-            task.priority === priorityFilter;
-
-        return (
-            matchesSearch &&
-            matchesStatus &&
-            matchesPriority
-        );
-    });
-
-    const resetFilters = () => {
-        setSearch("");
-        setStatusFilter("All");
-        setPriorityFilter("All");
     };
 
     const handleAddTask = () => {
@@ -179,8 +240,67 @@ function Dashboard() {
         setShowForm(true);
     };
 
+    // Filter handlers
+
+    const handleSearchChange = (value) => {
+        if (value === search) return;
+
+        prepareTaskLoad();
+        setSearch(value);
+        setPage(1);
+    };
+
+    const handleStatusFilterChange = (value) => {
+        if (value === statusFilter) return;
+
+        prepareTaskLoad();
+        setStatusFilter(value);
+        setPage(1);
+    };
+
+    const handlePriorityFilterChange = (value) => {
+        if (value === priorityFilter) return;
+
+        prepareTaskLoad();
+        setPriorityFilter(value);
+        setPage(1);
+    };
+
+    const resetFilters = () => {
+        if (
+            search === "" &&
+            statusFilter === "All" &&
+            priorityFilter === "All" &&
+            page === 1
+        ) {
+            return;
+        }
+
+        prepareTaskLoad();
+
+        setSearch("");
+        setStatusFilter("All");
+        setPriorityFilter("All");
+        setPage(1);
+    };
+
+    const handlePreviousPage = () => {
+        if (!pagination.hasPreviousPage) return;
+
+        prepareTaskLoad();
+        setPage(previous => previous - 1);
+    };
+
+    const handleNextPage = () => {
+        if (!pagination.hasNextPage || page >= 10000) return;
+
+        prepareTaskLoad();
+        setPage(previous => previous + 1);
+    };
+
     return (
         <main className="container mt-4">
+
             <div className="d-flex justify-content-between align-items-center mb-4">
 
                 <div>
@@ -194,17 +314,24 @@ function Dashboard() {
                 <button
                     className="btn btn-primary"
                     onClick={handleAddTask}
-                    disabled={loading || Boolean(error) || showForm}
+                    disabled={showForm}
                 >
                     + New Task
                 </button>
 
             </div>
 
-            {!loading && !error && (
-                <DashboardStats tasks={tasks} />
+            {statsError ? (
+                <div className="alert alert-danger">
+                    {statsError}
+                </div>
+            ) : stats ? (
+                <DashboardStats stats={stats} />
+            ) : (
+                <p>Loading statistics...</p>
             )}
-            {!loading && !error && showForm && (
+
+            {showForm && (
                 <TaskForm
                     key={editingTask?._id || "create"}
                     editingTask={editingTask}
@@ -220,30 +347,63 @@ function Dashboard() {
                 search={search}
                 status={statusFilter}
                 priority={priorityFilter}
-                onSearchChange={setSearch}
-                onStatusChange={setStatusFilter}
-                onPriorityChange={setPriorityFilter}
+                onSearchChange={handleSearchChange}
+                onStatusChange={handleStatusFilterChange}
+                onPriorityChange={handlePriorityFilterChange}
                 onReset={resetFilters}
             />
 
-            <p className="text-muted">
-                Showing {filteredTasks.length} of {tasks.length} tasks
-            </p>
-
             {loading ? (
                 <p>Loading tasks...</p>
+
             ) : error ? (
                 <div className="alert alert-danger">
                     {error}
                 </div>
+
             ) : (
-                <TaskList
-                    tasks={filteredTasks}
-                    onStatusChange={handleStatusChange}
-                    onDelete={handleDeleteTask}
-                    onEdit={handleEditTask}
-                />
+                <>
+                    <p className="text-muted">
+                        Showing {tasks.length} of{" "}
+                        {pagination.total} matching tasks
+                    </p>
+
+                    <TaskList
+                        tasks={tasks}
+                        onStatusChange={handleStatusChange}
+                        onDelete={handleDeleteTask}
+                        onEdit={handleEditTask}
+                    />
+                </>
             )}
+
+            {!loading && !error && pagination.totalPages > 0 && (
+
+                <div className="d-flex justify-content-between align-items-center mt-4 mb-4">
+
+                    <button
+                        className="btn btn-outline-primary"
+                        disabled={!pagination.hasPreviousPage}
+                        onClick={handlePreviousPage}
+                    >
+                        Previous
+                    </button>
+
+                    <span>
+                        Page {page} of {pagination.totalPages}
+                    </span>
+
+                    <button
+                        className="btn btn-outline-primary"
+                        disabled={!pagination.hasNextPage || page >= 10000}
+                        onClick={handleNextPage}
+                    >
+                        Next
+                    </button>
+
+                </div>
+            )}
+
         </main>
     );
 }
