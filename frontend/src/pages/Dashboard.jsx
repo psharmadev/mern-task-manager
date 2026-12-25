@@ -29,7 +29,11 @@ function Dashboard() {
                 setTasks(response.data);
 
             } catch (err) {
-                console.error("Failed to load tasks:", err);
+                console.error(
+                    "Failed to load tasks:",
+                    err.response?.status,
+                    err.message
+                );
                 setError("Failed to load tasks");
             } finally {
                 setLoading(false);
@@ -66,7 +70,11 @@ function Dashboard() {
             );
 
         } catch (error) {
-            console.error("Failed to update task status:", error);
+            console.error(
+                "Failed to update task status:",
+                error.response?.status,
+                error.message
+            );
             alert("Failed to update task status");
         }
     };
@@ -88,7 +96,11 @@ function Dashboard() {
             );
 
         } catch (error) {
-            console.error("Failed to delete task:", error);
+            console.error(
+                "Failed to delete task:",
+                error.response?.status,
+                error.message
+            );
             alert("Failed to delete task");
         }
     };

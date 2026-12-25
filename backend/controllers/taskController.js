@@ -28,7 +28,8 @@ const createTask = async (req, res) => {
             assignedTo,
             status,
             priority,
-            dueDate
+            dueDate,
+	    createdBy: req.userId
         });
 
         return res.status(201).json({
@@ -56,8 +57,9 @@ const createTask = async (req, res) => {
 
 const getTasks = async (req, res) => {
     try {
-        const tasks = await Task.find()
-            .sort({ createdAt: -1 });
+        const tasks = await Task.find({
+    		createdBy: req.userId
+	}).sort({ createdAt: -1 });
 
         return res.status(200).json({
             success: true,
@@ -87,7 +89,10 @@ const getTaskById = async (req, res) => {
             });
         }
 
-        const task = await Task.findById(id);
+        const task = await Task.findOne({
+    		_id: req.params.id,
+    		createdBy: req.userId
+	});
 
         if (!task) {
             return res.status(404).json({
@@ -146,8 +151,11 @@ const updateTask = async (req, res) => {
             });
         }
 
-        const task = await Task.findByIdAndUpdate(
-            id,
+        const task = await Task.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                createdBy: req.userId
+            },
             {
                 title,
                 description,
@@ -217,8 +225,11 @@ const updateTaskStatus = async (req, res) => {
             });
         }
 
-        const task = await Task.findByIdAndUpdate(
-            id,
+        const task = await Task.findOneAndUpdate(
+            {
+                _id: req.params.id,
+                createdBy: req.userId
+            },
             { status },
             {
                 new: true,
@@ -260,7 +271,10 @@ const deleteTask = async (req, res) => {
             });
         }
 
-        const task = await Task.findByIdAndDelete(id);
+        const task = await Task.findOneAndDelete({
+    	    _id: req.params.id,
+    	    createdBy: req.userId
+	});
 
         if (!task) {
             return res.status(404).json({

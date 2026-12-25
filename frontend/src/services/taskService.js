@@ -1,17 +1,14 @@
-import axios from "axios";
-
-const API_URL =
-    import.meta.env.VITE_API_URL ||
-    "http://localhost:5000/api/tasks";
+import api from "./axiosInstance";
 
 export const getTasks = async () => {
-    const response = await axios.get(API_URL);
+    const response = await api.get("/tasks");
+
     return response.data;
 };
 
 export const createTask = async (taskData) => {
-    const response = await axios.post(
-        API_URL,
+    const response = await api.post(
+        "/tasks",
         taskData
     );
 
@@ -19,8 +16,8 @@ export const createTask = async (taskData) => {
 };
 
 export const updateTaskStatus = async (id, status) => {
-    const response = await axios.patch(
-        `${API_URL}/${id}/status`,
+    const response = await api.patch(
+        `/tasks/${id}/status`,
         { status }
     );
 
@@ -28,16 +25,16 @@ export const updateTaskStatus = async (id, status) => {
 };
 
 export const deleteTask = async (id) => {
-    const response = await axios.delete(
-        `${API_URL}/${id}`
+    const response = await api.delete(
+        `/tasks/${id}`
     );
 
     return response.data;
 };
 
 export const updateTask = async (id, taskData) => {
-    const response = await axios.put(
-        `${API_URL}/${id}`,
+    const response = await api.put(
+        `/tasks/${id}`,
         taskData
     );
 

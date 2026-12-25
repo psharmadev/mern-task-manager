@@ -55,7 +55,11 @@ function TaskForm({
             }
 
         } catch (err) {
-            console.error("Save error:", err);
+            console.error(
+                "Save error:",
+                err.response?.status,
+                err.message
+            );
 
             setError(
                 err.response?.data?.message ||

@@ -1,125 +1,234 @@
-# Team Task Manager
+# Team Task Manager — MERN V2
 
-A full-stack MERN learning project for creating, assigning, tracking and managing team tasks. The dashboard provides completion statistics, search, and status and priority filters.
+A full-stack portfolio and learning project for creating, tracking, and managing personal tasks. It demonstrates REST API development, MongoDB data modelling, authentication, ownership-based authorization, and React state management.
 
 ## Features
 
-- Create, retrieve, edit and delete tasks
-- Assign tasks to team members by name, set priorities and due dates
-- Update status (Pending, In Progress, Completed)
-- Dashboard counts and overall completion percentage calculated from the current task list
-- Client-side search and combined status/priority filters
-- Responsive Bootstrap task cards and a reusable create/edit form
-- Mongoose validation, environment-based database connection and JSON REST responses
+- Register and log in using email and password.
+- bcrypt password hashing and short-lived signed JWTs (15 minutes).
+- Protected REST endpoints and user-specific task lists.
+- Create, view, edit, delete, and update task status.
+- Priorities, due dates, and an assignee-name field.
+- Dashboard counts, completion percentage, search, and status/priority filters.
+- Reusable Bootstrap components and a shared create/edit form.
+- React Router, Context API, and centralized Axios interceptors.
+
+The assignee is a text label, not a shared workspace or a permission grant. Tasks belong to their creator.
 
 ## Technology stack
 
-React, Vite, Bootstrap, Axios, Node.js, Express, MongoDB and Mongoose.
+| Frontend | Backend | Database |
+|---|---|---|
+| React, Vite, Bootstrap, Axios, React Router | Node.js, Express, Mongoose, bcryptjs, jsonwebtoken, dotenv, cors | MongoDB / MongoDB Atlas |
 
 ## Architecture
 
 ```text
-React components / Dashboard
-        ↓ Axios HTTP requests
-Express routes → task controller → Mongoose Task model
-        ↓
-MongoDB (task_manager database, tasks collection)
+React UI → taskService / AuthProvider → Axios instance
+             ↓ HTTP + Bearer JWT
+Express auth routes → authController → User model
+Express task routes → protect middleware → taskController → Task model
+             ↓
+MongoDB: task_manager (users, tasks)
 ```
+
+## Project structure
 
 ```text
 task-manager/
 ├── backend/
 │   ├── config/db.js
-│   ├── controllers/taskController.js
-│   ├── models/Task.js
-│   ├── routes/taskRoutes.js
+│   ├── controllers/{authController,taskController}.js
+│   ├── middleware/authMiddleware.js
+│   ├── models/{User,Task}.js
+│   ├── routes/{authRoutes,taskRoutes}.js
 │   ├── .env.example
 │   ├── package.json
 │   └── server.js
 ├── frontend/
 │   ├── src/
 │   │   ├── components/
-│   │   ├── pages/Dashboard.jsx
-│   │   ├── services/taskService.js
-│   │   └── App.jsx
+│   │   ├── context/
+│   │   ├── pages/
+│   │   ├── services/
+│   │   ├── App.jsx
+│   │   └── main.jsx
+│   ├── .env.example
 │   └── package.json
-└── .gitignore
+├── .gitignore
+└── README.md
 ```
 
 ## Local setup
 
-Prerequisites: Node.js 22.12+ on the 22.x line (or a compatible newer supported Node release), npm and an accessible MongoDB deployment. For Atlas, configure a database user and permit the development machine's IP address.
+Prerequisites: compatible supported Node.js release (Node 22.12+ on the 22.x line or Node 24, subject to package engine requirements), npm, and MongoDB. For Atlas, create a database user and allow your development machine's IP address.
 
-1. Clone or extract the repository and open its root folder.
-2. Open a terminal in `backend` and run `npm ci`.
-3. Copy `backend/.env.example` to `backend/.env` and fill in the actual URI locally:
+### Backend
 
-   ```dotenv
-   PORT=5000
-   MONGO_URI=mongodb+srv://YOUR_USERNAME:YOUR_PASSWORD@YOUR_CLUSTER.mongodb.net/
-   ```
+From the repository root:
 
-   The backend explicitly selects `task_manager`. Never commit credentials.
-4. Start the backend:
+```bash
+cd backend
+npm ci
+```
 
-   ```bash
-   npm run dev
-   ```
+Copy `.env.example` to `.env`. Configure the following locally:
 
-5. Open a second terminal in `frontend` and run:
+```dotenv
+PORT=5000
+MONGO_URI=mongodb+srv://YOUR_USERNAME:YOUR_PASSWORD@YOUR_CLUSTER.mongodb.net/
+JWT_SECRET=replace_with_generated_secret
+CLIENT_ORIGINS=http://localhost:5173,http://localhost:4173
+```
 
-   ```bash
-   npm ci
-   npm run dev
-   ```
+Generate a random secret:
 
-6. Open http://localhost:5173. The API runs on http://localhost:5000 by default. The current source uses these fixed development URLs, so keep the default ports when running locally.
+```bash
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
+```
 
-To generate the frontend production bundle, run `npm run build` in `frontend`. Deployment also requires configuring the API URL and allowed frontend origin for the target environment.
+Paste the generated value into the backend `.env` only. Never commit it or the MongoDB credentials. The server checks that the JWT secret is present and at least 32 bytes long before connecting to MongoDB. The backend explicitly selects the `task_manager` database.
+
+`CLIENT_ORIGINS` is a comma-separated list of permitted frontend origins. Change it to match the frontend URL when deploying.
+
+```bash
+npm run dev
+```
+
+Backend: http://localhost:5000
+
+### Frontend
+
+Open a separate terminal at the project root:
+
+```bash
+cd frontend
+npm ci
+```
+
+Copy `.env.example` to `.env` (optional for default local URLs):
+
+```dotenv
+VITE_API_URL=http://localhost:5000/api
+```
+
+```bash
+npm run dev
+```
+
+Open http://localhost:5173. Register, log in, and create a task. The example `CLIENT_ORIGINS` configuration permits both the development server (port 5173) and the local production preview (port 4173). If either server uses a different port, update the allowed origins and restart the backend. Vite's preview is for local verification, not a production server.
 
 ## API reference
 
-Base URL: `http://localhost:5000/api/tasks`
+Base URL: `http://localhost:5000/api`
 
-| Method | Path | Description |
-| --- | --- | --- |
-| GET | `/` | Retrieve all tasks, newest first |
-| GET | `/:id` | Retrieve one task |
-| POST | `/` | Create a task |
-| PUT | `/:id` | Update editable task fields |
-| PATCH | `/:id/status` | Update status only |
-| DELETE | `/:id` | Permanently delete a task |
+| Method | Path | Authentication | Result |
+|---|---|---|---|
+| POST | /auth/register | Public | Register user (201) |
+| POST | /auth/login | Public | Sign in (200) |
+| GET | /tasks | Bearer JWT | List own tasks (200) |
+| GET | /tasks/:id | Bearer JWT | Retrieve own task (200) |
+| POST | /tasks | Bearer JWT | Create own task (201) |
+| PUT | /tasks/:id | Bearer JWT | Edit own task (200) |
+| PATCH | /tasks/:id/status | Bearer JWT | Change own task status (200) |
+| DELETE | /tasks/:id | Bearer JWT | Delete own task (200) |
 
-Example POST request with `Content-Type: application/json`:
+### Register
+
+```json
+{
+  "name": "Demo User",
+  "email": "demo@example.com",
+  "password": "ReplaceWithUniqueDemoPassword!"
+}
+```
+
+Passwords must have at least 15 Unicode code points and at most 72 UTF-8 bytes. The API normalizes emails and rejects duplicate registrations (409). Use a unique throwaway password for local demos.
+
+### Login
+
+```json
+{
+  "email": "demo@example.com",
+  "password": "ReplaceWithUniqueDemoPassword!"
+}
+```
+
+The response includes `data.token` and `data.user`. The password hash is not included. Send the token to task endpoints using:
+
+```text
+Authorization: Bearer YOUR_ACCESS_TOKEN
+Content-Type: application/json
+```
+
+### Create task
 
 ```json
 {
   "title": "Design dashboard UI",
-  "description": "Implement dashboard using React and Bootstrap",
-  "assignedTo": "Demo user",
+  "description": "Implement a responsive dashboard",
+  "assignedTo": "Demo User",
   "priority": "High",
   "dueDate": "2027-01-15"
 }
 ```
 
-The title is required (maximum 150 characters). Priority defaults to Medium, status to Pending, and the optional due date to null. MongoDB generates an ObjectId; Mongoose maintains creation and update timestamps. Creation returns HTTP 201; successful retrieval, update and deletion return HTTP 200. Invalid IDs and supported validation errors return HTTP 400; missing tasks return HTTP 404.
+Title is required (maximum 150 characters). Priority is Low, Medium, or High (default Medium). Status is Pending, In Progress, or Completed (default Pending). The optional due date defaults to null. The backend derives `createdBy` from the verified JWT, not the request body.
 
-## Manual testing
+### Update status
 
-- Create a task, reload the page and verify it persists.
-- Edit a task, change its status, and verify counters update.
-- Delete a temporary task and verify it remains absent after reload.
-- Combine search, status and priority filters; reset them.
-- Check empty lists, invalid IDs, missing title and invalid priority.
-- Test the layout on desktop and mobile.
+```json
+{
+  "status": "Completed"
+}
+```
 
-The current project does not include an automated test suite.
+JSON responses include a `success` flag and message; successful create/read/update responses also include data. Expected errors: 400 for invalid input, 401 for invalid/missing credentials, 404 for missing or inaccessible tasks, and 409 for duplicate emails.
 
-## Scope and future improvements
+## Validation and testing
 
-This is a **local learning demo**, not a production multi-tenant system. Assignment uses names rather than authenticated user accounts. Deletion is permanent. Tasks are currently loaded in full and filtered client-side. The PUT endpoint updates supplied fields rather than implementing full replacement.
+```bash
+cd frontend
+npm run lint
+npm run build
+npm run preview
+```
 
-Future improvements: consistent request validation and error middleware, automated tests, configurable API URL and CORS origin, authentication and per-user authorization before public deployment, server-side filtering/pagination with appropriate indexes, and protection against concurrent conflicting edits.
+An earlier V2 frontend build and lint check passed (0 warnings and 0 errors; 96 modules transformed). Rerun both commands after the latest changes. Backend JavaScript syntax and four isolated ownership-update controller checks passed during review using a mocked model; these checks are not a committed automated test suite or a live database integration test. The backend's npm test script remains a placeholder.
+
+Manual acceptance tests before publishing:
+
+- Register two demo users; reject invalid input and duplicate email.
+- Log in successfully; reject incorrect credentials and missing/invalid/expired JWTs.
+- With each user, create and list only their tasks.
+- Update, change status, and delete an owned task.
+- Attempt to read, update, change status, and delete user B's task with user A's JWT; expect 404 and verify it remains unchanged.
+- Check filters, completion counters, loading, empty and error states.
+- Verify logout, refresh and expired-token behavior.
+
+## Security and known limitations
+
+This is a local portfolio demo, not a production-ready multi-tenant system.
+
+- Passwords are hashed using bcrypt with cost 12; password hashes are excluded from public user responses.
+- JWTs are signed using HS256 and verified by backend middleware with an explicit algorithm allowlist and expiration checks.
+- Task reads, updates, status changes and deletions are scoped to the authenticated owner's ID. Both update methods use `findOneAndUpdate()` with the task ID and owner in the same filter.
+- Task ownership is set from the verified token, not accepted from the client. Editable fields are explicitly selected.
+- The JWT secret is validated during server startup, and allowed frontend origins are environment-configurable.
+- Frontend route protection controls navigation; backend middleware and database filters enforce access.
+
+Repeat the two-user integration tests after changing the backend. Do not expose the application to the public as a production service without additional security hardening.
+
+JWTs are kept in memory, so refreshing the browser requires login again. Logout clears the local session, but issued tokens are not revoked before expiry. Existing V1 tasks without an owner are not visible in V2. Task listing and search are currently unpaginated and client-filtered. Additional limitations: no server-side token revocation, no role-based access control or shared team workspaces, and no login rate limiting.
+
+## Future enhancements
+
+- Login rate limiting and stronger input validation.
+- Centralized API error handling and automated integration tests.
+- Server-side search, filtering, pagination and compound indexes.
+- Role-based access control and team workspaces.
+- Secure persistent sessions and production HTTPS configuration.
+- Docker, CI/CD and cloud deployment.
 
 ## Author
 
